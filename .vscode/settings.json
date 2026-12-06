@@ -1,0 +1,9 @@
+{
+    "editor.tokenColorCustomizations": {
+        "comments": "",
+        "textMateRules": []
+    },
+    "java.project.referencedLibraries": [
+        "lib/**/*.jar"
+    ]
+}
