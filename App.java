@@ -116,6 +116,30 @@ public class App { // App という名前でプログラムをまとめます。
                 return; // ★追加 この要求の処理をここで終えます。
             } else if (path.equals("/")) { // 【追加】「/」を開いたときに入力欄と一覧を表示します。
                 List<Todo> todos = readTodos(database);
+                String filter = "all"; // 指定がなければ全部を表示します。
+                String query = exchange.getRequestURI().getRawQuery();
+                if (query != null) {
+                    for (String parameter : query.split("&")) {
+                        if (parameter.startsWith("filter=")) {
+                            String value = parameter.substring("filter=".length());
+                            if (value.equals("pending") || value.equals("done")) {
+                                filter = value;
+                            }
+                            break;
+                        }
+                    }
+                }
+                List<Todo> visibleTodos = new ArrayList<>();
+                int completedCount = 0;
+                for (Todo todo : todos) {
+                    boolean done = todo.isDone();
+                    if (done) {
+                        completedCount++; // 進捗は常に全 Todo を対象にします。
+                    }
+                    if (filter.equals("all") || done == filter.equals("done")) {
+                        visibleTodos.add(todo); // 条件に合う Todo を表示用の一覧に加えます。
+                    }
+                }
                 String html = "<!doctype html><html lang='ja'><head>"; // ★追加 日本語のページとして書き始めます。
                 html += "<meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'>";
                 html += "<title>わたしのTodo</title>"; // ★追加 ブラウザのタブに表示する名前です。
@@ -193,16 +217,16 @@ public class App { // App という名前でプログラムをまとめます。
                           main {
                             width: 100%;
                             max-width: 48rem;
-                            padding: clamp(1.5rem, 6vw, 4rem);
+                            padding: clamp(32px, 8vw, 88px);
                             background: #fff;
                             border: 1px solid var(--track);
-                            border-radius: 1rem;
+                            border-radius: 12px;
                             box-shadow: 0 0.75rem 2.5rem rgb(29 33 50 / 0.07);
                           }
                           h1, h2, p { margin: 0; }
                           h1 {
                             margin-bottom: 1.5rem;
-                            font-size: clamp(1.75rem, 5vw, 2.75rem);
+                            font-size: clamp(32px, 5vw, 36px);
                             font-weight: 600;
                             line-height: 1.25;
                           }
@@ -257,7 +281,7 @@ public class App { // App という名前でプログラムをまとめます。
                             grid-column: 1 / -1;
                             color: var(--muted);
                             font-size: 0.875rem;
-                            font-weight: 550;
+                            font-weight: 400;
                           }
                           .task-form input, .task-form button {
                             min-height: 2.75rem;
@@ -288,14 +312,15 @@ public class App { // App という名前でプログラムをまとめます。
                             display: grid;
                             grid-template-columns: minmax(0, 1fr) auto;
                             align-items: center;
-                            gap: 0.5rem 1rem;
+                            column-gap: clamp(0.5rem, 2vw, 1rem);
                             padding: 0.625rem 1rem;
                           }
                           .task-row + .task-row { border-top: 1px solid var(--line); }
                           .task-title { overflow-wrap: anywhere; font-weight: 550; }
                           .task-title s { color: var(--muted); font-weight: 400; text-decoration-color: rgb(227, 0, 0); }
-                          .task-actions { display: flex; flex-wrap: wrap; gap: 0.375rem; }
-                          .task-actions a {
+                          .task-actions { display: flex; gap: 0.375rem; white-space: nowrap; }
+                          .task-filters { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.75rem; }
+                          .task-actions a, .task-filters a {
                             display: inline-flex;
                             min-height: 2.75rem;
                             align-items: center;
@@ -305,25 +330,25 @@ public class App { // App という名前でプログラムをまとめます。
                             color: var(--muted);
                             font-size: 0.875rem;
                             font-weight: 550;
-                            text-decoration: underline;
-                            text-underline-offset: 0.2em;
+                            text-decoration: none;
                           }
                           .task-actions a:first-child {
-                            box-shadow: inset 0 0 0 1px var(--accent-border);
                             color: var(--accent-dark);
                             background: var(--surface);
                           }
-                          .task-actions a:hover { background: var(--track); }
+                          .task-actions a:hover, .task-filters a:hover { background: var(--track); }
+                          .task-filters a { font-weight: 450; }
+                          .task-filters a[aria-current='true'] {
+                            background: var(--surface);
+                            color: var(--accent-dark);
+                            font-weight: 500;
+                          }
                           .empty-state {
                             padding: 1.5rem 1rem;
                             border: 1px solid var(--line);
                             border-radius: var(--radius);
                             color: var(--muted);
                             text-align: center;
-                          }
-                          @media (max-width: 34rem) {
-                            .task-row { grid-template-columns: minmax(0, 1fr); padding-top: 0.875rem; }
-                            .task-actions { justify-content: flex-end; }
                           }
                         </style>
                         </head><body>
@@ -335,15 +360,15 @@ public class App { // App という名前でプログラムをまとめます。
                         <main><h1>わたしのTodo</h1>
                         """; // 一覧ページの見た目と、共通して使う色・余白を定義します。
                 StringBuilder taskList = new StringBuilder(); // 一覧の表示部分を組み立てます。
-                int completedCount = 0; // ★追加 完了した Todo の件数を数えます。
                 if (todos.isEmpty()) { // ★追加 Todo が0件のときに案内を表示します。
                     taskList.append("<p class='empty-state'>やることは、いまゼロです</p>");
+                } else if (visibleTodos.isEmpty()) {
+                    taskList.append("<p class='empty-state'>この条件に該当するTodoはありません</p>");
                 } else {
                     taskList.append("<ul class='task-list' role='list'>");
-                    for (Todo todo : todos) { // ★変更 Todo を一覧から1件ずつ取り出します。
+                    for (Todo todo : visibleTodos) { // 条件に合う Todo だけを表示します。
                         String title = todo.getTitle(); // ★変更 一覧に表示するタイトルを取り出します。
                         if (todo.isDone()) { // ★変更 完了した Todo かどうかを調べます。
-                            completedCount++; // ★追加 完了した Todo を1件数えます。
                             title = "<s>" + title + "</s>"; // ★変更 完了した Todo のタイトルに打ち消し線を付けます。
                         } // ★変更 完了かどうかで分ける処理はここまでです。
                         taskList.append("<li class='task-row'><span class='task-title'>" + title
@@ -372,6 +397,11 @@ public class App { // App という名前でプログラムをまとめます。
                             <button type='submit'>追加</button>
                           </form>
                         """; // 一覧と入力欄をまとめて表示します。
+                html += "<nav class='task-filters' aria-label='タスクの表示条件'>"
+                        + "<a href='/?filter=pending'" + (filter.equals("pending") ? " aria-current='true'" : "") + ">未完了</a>"
+                        + "<a href='/?filter=done'" + (filter.equals("done") ? " aria-current='true'" : "") + ">完了</a>"
+                        + "<a href='/?filter=all'" + (filter.equals("all") ? " aria-current='true'" : "") + ">全部</a>"
+                        + "</nav>";
                 html += taskList + "</section></main></body></html>";
                 message = html; // 【変更】入力欄と箇条書きを返す内容にします。
                 exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8"); // 【追加】HTMLとして表示することと、日本語の文字の表し方をブラウザに伝えます。
